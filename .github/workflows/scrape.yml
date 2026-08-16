@@ -1,0 +1,46 @@
+name: scrape
+
+on:
+  schedule:
+    # Every 15 minutes. Five minutes is the platform floor, but 15 is the
+    # recommended floor for free public repos. Note the offset: scheduling on
+    # the hour puts you in the queue with everyone else and adds delay.
+    - cron: "7,22,37,52 * * * *"
+  # Always include this. Without it you cannot test the workflow without
+  # waiting for the schedule.
+  workflow_dispatch:
+
+concurrency:
+  # If a run is slow, do not stack a second one on top of it.
+  group: scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Run scraper
+        env:
+          API_BASE: ${{ secrets.API_BASE }}
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
+          SCRAPER_USER_AGENT: ${{ secrets.SCRAPER_USER_AGENT }}
+        # Drop --mock once fetch_real is implemented.
+        run: python scraper.py --mock --term 26F
+
+# Two things that will bite you later:
+#
+# 1. GitHub disables scheduled workflows after 60 days with no repo activity,
+#    and the only warning is an email. If the data stops, check here first.
+# 2. Scheduled runs are best effort. Delays of 10 to 30 minutes are normal
+#    under load, so treat captured_at from the scraper as the truth rather than
+#    assuming an even 15 minute grid.
